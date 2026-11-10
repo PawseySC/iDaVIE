@@ -22,12 +22,10 @@
 // Adapted from the SteamVR Unity plugin v1.0 SteamVR_LaserPointer code
 
 using UnityEngine;
-using Valve.VR;
-using Valve.VR.InteractionSystem;
 
 public struct PointerEventArgs
 {
-    public SteamVR_Input_Sources HandType;
+    public XRHandSource HandType;
     public uint Flags;
     public float Distance;
     public Transform Target;
@@ -52,11 +50,19 @@ public class LaserPointer : MonoBehaviour
     public event PointerEventHandler PointerIn;
     public event PointerEventHandler PointerOut;
 
+    public bool IsPointingAtUI { get; private set; }
+
+    // Hides the ray and stops pointer events, e.g. while the quick menu is open
+    public bool Suppressed { get; set; }
+
+    // Set while the fingertip is poking the quick menu
+    public bool PokeActive { get; set; }
+
     private bool _isActive = false;
     private Transform _previousContact = null;
     private GameObject _holder;
     private GameObject _pointer;
-    private Hand _hand;
+    private XRHand _hand;
     private MeshRenderer _meshRenderer;
 
     private VolumeInputController _volumeInputController;
@@ -99,7 +105,7 @@ public class LaserPointer : MonoBehaviour
         Material newMaterial = new Material(Shader.Find("Unlit/Color"));
         newMaterial.SetColor("_Color", Color);
         _meshRenderer.material = newMaterial;
-        _hand = GetComponentInParent<Hand>();
+        _hand = GetComponentInParent<XRHand>();
     }
 
     public virtual void OnPointerIn(PointerEventArgs e)
@@ -134,6 +140,25 @@ public class LaserPointer : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        if (Suppressed || PokeActive || (_hand != null && !XRInput.IsPointingAllowed(_hand.handType)) || (_hand != null && _hand.grabGripAction.GetState(XRHandSource.Any)))
+        {
+            if (_previousContact)
+            {
+                var outArgs = new PointerEventArgs {Distance = 0f, Flags = 0, Target = _previousContact};
+                if (_hand != null)
+                {
+                    outArgs.HandType = _hand.handType;
+                }
+
+                OnPointerOut(outArgs);
+                _previousContact = null;
+            }
+
+            IsPointingAtUI = false;
+            _meshRenderer.enabled = false;
+            return;
+        }
+
         if (!_isActive)
         {
             _isActive = true;
@@ -145,6 +170,7 @@ public class LaserPointer : MonoBehaviour
         Ray raycast = new Ray(transform.position, transform.forward);
         RaycastHit hit;
         bool bHit = Physics.Raycast(raycast, out hit);
+        IsPointingAtUI = bHit && hit.transform.GetComponentInParent<Canvas>() != null;
 
         if (_previousContact && _previousContact != hit.transform)
         {

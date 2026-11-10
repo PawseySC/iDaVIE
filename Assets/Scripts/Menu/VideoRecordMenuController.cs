@@ -123,7 +123,7 @@ public class VideoRecordMenuController : MonoBehaviour
         }
         if (_videoPosRecorder.ExportToIDVS(path) == 0)
         {
-            _volumeInputController.VibrateController(Valve.VR.SteamVR_Input_Sources.RightHand);
+            _volumeInputController.VibrateController(XRHandSource.RightHand);
             ToastNotification.ShowSuccess($"Exported positions to video script {Path.GetFileName(path)}.");
         }
         else

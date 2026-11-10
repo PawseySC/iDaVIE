@@ -9,7 +9,7 @@ EditorBuildSettings:
     path: Assets/Scenes/ui.unity
     guid: fab50dfebd1a00d478af6192eefcac2a
   m_configObjects:
-    Unity.XR.OpenVR.Settings: {fileID: 11400000, guid: 5e0b087a58a2d934b9afbaf848a0beba,
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: b8bc57fe9239ec940b21a81228f6fc74,
       type: 2}
-    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: ae8292ddf7d0d84479aa2435c56e8a29,
+    com.unity.xr.openxr.settings4: {fileID: 11400000, guid: 2d6e1ff3ca88d5c459817adc0209bf83,
       type: 2}

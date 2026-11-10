@@ -24,9 +24,9 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.Windows.Speech;
-using Valve.Newtonsoft.Json;
-using Valve.Newtonsoft.Json.Converters;
-using ErrorEventArgs = Valve.Newtonsoft.Json.Serialization.ErrorEventArgs;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
+using ErrorEventArgs = Newtonsoft.Json.Serialization.ErrorEventArgs;
 
 namespace VolumeData
 {

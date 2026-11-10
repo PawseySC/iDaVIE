@@ -22,7 +22,7 @@
 using System;
 using System.IO;
 using UnityEngine;
-using Valve.Newtonsoft.Json;
+using Newtonsoft.Json;
 
 namespace CatalogData
 {

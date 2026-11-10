@@ -20,7 +20,6 @@
  *
  */
 using UnityEngine;
-using Valve.VR;
 
 /// <summary>
 /// Class used for mapping the menu bar buttons to their respective actions
@@ -69,9 +68,7 @@ public class MenuBarBehaviour : MonoBehaviour
     {
         StopAllCoroutines();
 
-        var initOpenVR = (!SteamVR.active && !SteamVR.usingNativeSupport);
-        if (initOpenVR)
-            OpenVR.Shutdown();
+        XRInput.Shutdown();
 
         
         #if UNITY_EDITOR

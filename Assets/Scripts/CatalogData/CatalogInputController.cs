@@ -1,4 +1,4 @@
-﻿/*
+/*
  * iDaVIE (immersive Data Visualisation Interactive Explorer)
  * Copyright (C) 2024 IDIA, INAF-OACT
  *
@@ -25,21 +25,11 @@ using CatalogData;
 using LineRenderer;
 using TMPro;
 using UnityEngine;
-using Valve.VR;
-using Valve.VR.InteractionSystem;
 using VolumeData;
-using VRHand = Valve.VR.InteractionSystem.Hand;
 
-[RequireComponent(typeof(Player))]
+[RequireComponent(typeof(XRPlayer))]
 public class CatalogInputController : MonoBehaviour
 {
-    private enum VRFamily
-    {
-        Unknown,
-        Oculus,
-        Vive,
-        WindowsMixedReality
-    }
     
     private enum InputState
     {
@@ -64,10 +54,10 @@ public class CatalogInputController : MonoBehaviour
     [Range(0.1f, 5.0f)] public float VignetteFadeSpeed = 2.0f;
 
     public CatalogDataSetManager CatalogDataSetManager;
-    private Player _player;
-    private VRHand[] _hands;
+    private XRPlayer _player;
+    private XRHand[] _hands;
     private Transform[] _handTransforms;
-    private SteamVR_Action_Boolean _grabGripAction;
+    private XRButtonAction _grabGripAction;
     private CatalogDataSetRenderer[] _catalogDataSets;
     private float[] _startDataSetScales;
     private Vector3[] _currentGripPositions;
@@ -89,30 +79,11 @@ public class CatalogInputController : MonoBehaviour
     private bool _vignetteEnabled = true;
 
     // VR-family dependent values
-    private VRFamily _vrFamily;
-    // Used for moving the pointer transform to an acceptable position for each controller type
-    private static readonly Dictionary<VRFamily, Vector3> PointerOffsetsLeft = new Dictionary<VRFamily, Vector3>
-    {
-        {VRFamily.Unknown, Vector3.zero},
-        {VRFamily.Oculus, new Vector3(0.005f, -0.025f, -0.025f)},
-        {VRFamily.Vive, new Vector3(0, -0.09f, 0.04f)},
-        {VRFamily.WindowsMixedReality, new Vector3(0.065f, -0.01f, 0.03f)}
-    };
-    private static readonly Dictionary<VRFamily, Vector3> PointerOffsetsRight = new Dictionary<VRFamily, Vector3>
-    {
-        {VRFamily.Unknown, Vector3.zero},
-        {VRFamily.Oculus, new Vector3(-0.005f, -0.025f, -0.025f)},
-        {VRFamily.Vive, new Vector3(0, -0.09f, 0.04f)},
-        {VRFamily.WindowsMixedReality, new Vector3(-0.065f, -0.01f, 0.03f)}
-    };
-
     private void OnEnable()
     {
-        _vrFamily = DetermineVRFamily();
-        Vector3 pointerOffset = PointerOffsetsLeft[_vrFamily];
         if (_player == null)
         {
-            _player = GetComponent<Player>();
+            _player = GetComponent<XRPlayer>();
             _hands = new[] {_player.leftHand, _player.rightHand};
 
             // Set hand transforms to laser pointer position if it exists
@@ -121,18 +92,14 @@ public class CatalogInputController : MonoBehaviour
             {
                 var laserPointer = _hands[i].GetComponentInChildren<LaserPointer>();
                 _handTransforms[i] = (laserPointer != null) ? laserPointer.transform : _hands[i].transform;
-                _handTransforms[i].localPosition = pointerOffset;
             }
-
-            _handTransforms[0].localPosition = PointerOffsetsLeft[_vrFamily];
-            _handTransforms[1].localPosition = PointerOffsetsRight[_vrFamily];
             
 
             _grabGripAction = _player.leftHand.grabGripAction;
         }
 
-        _grabGripAction.AddOnChangeListener(OnGripChanged, SteamVR_Input_Sources.LeftHand);
-        _grabGripAction.AddOnChangeListener(OnGripChanged, SteamVR_Input_Sources.RightHand);
+        _grabGripAction.AddOnChangeListener(OnGripChanged, XRHandSource.LeftHand);
+        _grabGripAction.AddOnChangeListener(OnGripChanged, XRHandSource.RightHand);
 
         // Connect this behaviour component to others        
         if (CatalogDataSetManager)
@@ -177,14 +144,14 @@ public class CatalogInputController : MonoBehaviour
     {
         if (_player != null)
         {
-            _grabGripAction.RemoveOnChangeListener(OnGripChanged, SteamVR_Input_Sources.LeftHand);
-            _grabGripAction.RemoveOnChangeListener(OnGripChanged, SteamVR_Input_Sources.RightHand);
+            _grabGripAction.RemoveOnChangeListener(OnGripChanged, XRHandSource.LeftHand);
+            _grabGripAction.RemoveOnChangeListener(OnGripChanged, XRHandSource.RightHand);
         }
     }
 
-    private void OnGripChanged(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource, bool newState)
+    private void OnGripChanged(XRButtonAction fromAction, XRHandSource fromSource, bool newState)
     {
-        int gripCount = (_grabGripAction.GetState(SteamVR_Input_Sources.LeftHand) ? 1 : 0) + (_grabGripAction.GetState(SteamVR_Input_Sources.RightHand) ? 1 : 0);
+        int gripCount = (_grabGripAction.GetState(XRHandSource.LeftHand) ? 1 : 0) + (_grabGripAction.GetState(XRHandSource.RightHand) ? 1 : 0);
 
         for (var i = 0; i < 2; i++)
         {
@@ -487,28 +454,6 @@ public class CatalogInputController : MonoBehaviour
         }
     }
 
-    private static VRFamily DetermineVRFamily()
-    {
-        string vrModel = SteamVR.instance.hmd_ModelNumber.ToLower();
-        if (vrModel.Contains("oculus"))
-        {
-            return VRFamily.Oculus;
-        }
-
-        if (vrModel.Contains("vive") || vrModel.Contains("index"))
-        {
-            return VRFamily.Vive;
-        }
-
-        if (vrModel.Contains("mixed reality") || vrModel.Contains("acer"))
-        {
-            return VRFamily.WindowsMixedReality;
-        }
-
-        Debug.Log($"Unknown VR model {vrModel}!");
-        return VRFamily.Unknown;
-    }
-    
     private void OnDestroy()
     {
         _lineAxisSeparation?.Destroy();

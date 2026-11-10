@@ -27,10 +27,9 @@ Unfortunately, due to the limitations of VR headset drivers on Unix operating sy
     * Make sure to run the `vcpkg integrate install` command from the PowerShell terminal once the install has completed.
     * Make sure to note the path to the vcpkg root folder, i.e., the vcpkg directory. If you changed nothing from the default install settings, this is found at `C:\vcpkg`.
   
-5. Install Steam and SteamVR
-    * To use iDaVIE with any VR headset, we use Steam's SteamVR application as a bridge.
-    * Download the [Steam installer](https://store.steampowered.com/about/) and install it. Create a Steam account if you do not already have one (no cost to create).
-    * Install [SteamVR](https://store.steampowered.com/app/250820/SteamVR/) by clicking the "Play Game" button on the SteamVR page.
+5. Install an OpenXR runtime
+    * iDaVIE uses Unity's native OpenXR support. Install and set as active the OpenXR runtime for your headset (e.g., the Meta Quest Link/Oculus app, SteamVR, or Windows Mixed Reality).
+    * SteamVR remains a valid OpenXR runtime (set it as active under SteamVR **Settings > OpenXR**), but is no longer required.
 ## Install
 6. Download iDaVIE source code
     * Download the iDaVIE source code from the [GitHub repository](https://github.com/idia-astro/idia_unity_vr).
@@ -44,23 +43,20 @@ Unfortunately, due to the limitations of VR headset drivers on Unix operating sy
     * (Optional) You can specify the Unity executable with `-u` or `-unity` flags.
     * (Optional) For example: `.\configure.ps1 -v "C:\vcpkg" -u "C:\Program Files\Unity\2021.3.xf1\Editor\Unity.exe"`
   
-8. Generate SteamVR actions
-    * Open iDaVIE in the Unity Editor.
-    * From the Unity Hub, select the `Add` button and click `Add project from disk` (only necessary the first time). Navigate to where you downloaded the iDaVIE source code in step 5 and select the iDaVIE folder.
-    * Once the project is opened, navigate to `Assets/Scenes/` in the Editor's navigation window (at the bottom) and double-click on the ui.unity file.
-    * Under **Window->SteamVR Input**, click the `Save and generate`` button.
-    ![Window->SteamVR Input](https://github.com/idia-astro/iDaVIE/blob/main/.github/static/build.md/Build_SteamVRInput_1.png)
-    ![Save and generate SteamVR actions](https://github.com/idia-astro/iDaVIE/blob/main/.github/static/build.md/Build_SteamVRInput_2.png)
-  
+8. Open the project
+    * From the Unity Hub, select the Add button and click Add project from disk (only necessary the first time). Navigate to the iDaVIE folder and open it with Unity 2021.3.
+    * Controller input is handled in code (Assets/Scripts/XR) through the Input System, so no action generation step is needed.
+
 9. Build iDaVIE
     * Open iDaVIE in the Unity Editor.
     * Open the build settings menu under **File->Build Settings**.
     ![Open build settings](https://github.com/idia-astro/iDaVIE/blob/main/.github/static/build.md/Build_Build_1.png)
     * Click on the Player Settings button on the bottom left.
     ![Open Player settings](https://github.com/idia-astro/iDaVIE/blob/main/.github/static/build.md/Build_Build_2.png)
-    * Under XR Plug-in Management (scroll down on the left), make sure that OpenVR Loader is selected in the list of Plug-in Providers.
-    ![Select OpenVR Loader](https://github.com/idia-astro/iDaVIE/blob/main/.github/static/build.md/Build_Build_3.png)
+    * Under XR Plug-in Management (scroll down on the left), make sure that OpenXR is selected in the list of Plug-in Providers (Windows, Mac, Linux tab).
+    ![Select OpenXR](https://github.com/idia-astro/iDaVIE/blob/main/.github/static/build.md/Build_Build_3.png)
     * Click the **Build** button and select your destination folder.
+    * Alternatively, build from the command line with the Unity CLI: `unity build . --editor-version 2021.3.45f2 --target StandaloneWindows64 --output-path Builds\iDaVIE\iDaVIE.exe`.
 
 ## Troubleshooting
    * If you get an error about PowerShell permissions when attempting to run the configuration script, you might have to set your PowerShell permissions to Unrestricted. Use the following command: `Set-ExecutionPolicy -ExecutionPolicy Unrestricted -Scope CurrentUser`.

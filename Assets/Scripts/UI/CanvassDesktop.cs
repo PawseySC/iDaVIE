@@ -32,7 +32,6 @@ using SFB;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using Valve.VR;
 using VolumeData;
 
 public class CanvassDesktop : MonoBehaviour
@@ -1622,9 +1621,7 @@ public class CanvassDesktop : MonoBehaviour
     {
         StopAllCoroutines();
 
-        var initOpenVR = !SteamVR.active && !SteamVR.usingNativeSupport;
-        if (initOpenVR)
-            OpenVR.Shutdown();
+        XRInput.Shutdown();
 
         Application.Quit();
     }

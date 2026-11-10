@@ -1,4 +1,4 @@
-﻿/*
+/*
  * iDaVIE (immersive Data Visualisation Interactive Explorer)
  * Copyright (C) 2024 IDIA, INAF-OACT
  *
@@ -21,7 +21,6 @@
  */
 using TMPro;
 using UnityEngine;
-using Valve.VR;
 using VolumeData;
 
 public class OptionController : MonoBehaviour
@@ -88,12 +87,12 @@ public class OptionController : MonoBehaviour
         if (hand == 0)
         {
             hand = 1;
-            _activeDataSet.volumeInputController.PrimaryHand = SteamVR_Input_Sources.LeftHand;
+            _activeDataSet.volumeInputController.PrimaryHand = XRHandSource.LeftHand;
         }
         else
         {
             hand = 0;
-            _activeDataSet.volumeInputController.PrimaryHand = SteamVR_Input_Sources.RightHand;
+            _activeDataSet.volumeInputController.PrimaryHand = XRHandSource.RightHand;
         }
         LabelHand.text = (Hand)hand + "";
     }

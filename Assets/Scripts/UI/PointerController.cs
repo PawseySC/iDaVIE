@@ -1,4 +1,4 @@
-﻿/*
+/*
  * iDaVIE (immersive Data Visualisation Interactive Explorer)
  * Copyright (C) 2024 IDIA, INAF-OACT
  *
@@ -23,22 +23,22 @@ using UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using Valve.VR;
-using Valve.VR.InteractionSystem;
 
 [RequireComponent(typeof(LaserPointer))]
 public class PointerController : MonoBehaviour
 {
     private LaserPointer _laserPointer;
-    public Hand Hand;
+    public XRHand Hand;
     private Button _hoveredElement;
     private UserDraggableMenu _draggingMenu;
     UserSelectableItem selectableItem = null;
+    private VolumeInputController _volumeInputController;
 
     public void Start()
     {
         _laserPointer = GetComponent<LaserPointer>();
-        Hand = GetComponentInParent<Hand>();
+        Hand = GetComponentInParent<XRHand>();
+        _volumeInputController = FindObjectOfType<VolumeInputController>();
 
         _laserPointer.PointerIn -= OnPointerOverlayBegin;
         _laserPointer.PointerIn += OnPointerOverlayBegin;
@@ -47,11 +47,17 @@ public class PointerController : MonoBehaviour
         Hand.uiInteractAction.AddOnChangeListener(OnUiInteractionChanged, Hand.handType);
     }
 
-    private void OnUiInteractionChanged(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource, bool newState)
+    private void OnUiInteractionChanged(XRButtonAction fromAction, XRHandSource fromSource, bool newState)
     {
         // Mouse down
         if (newState)
         {
+            // Clicks are disabled while grabbing with either hand, and for the left hand while the quick menu is open
+            if (Hand.grabGripAction.GetState(XRHandSource.Any) || (Hand.handType == XRHandSource.LeftHand && _volumeInputController != null && _volumeInputController.IsQuickMenuOpen))
+            {
+                return;
+            }
+
             if (_hoveredElement)
             {
                 selectableItem = _hoveredElement.GetComponent<UserSelectableItem>();

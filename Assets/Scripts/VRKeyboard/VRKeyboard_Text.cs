@@ -1,4 +1,4 @@
-﻿/*
+/*
  * iDaVIE (immersive Data Visualisation Interactive Explorer)
  * Copyright (C) 2024 IDIA, INAF-OACT
  *
@@ -22,7 +22,6 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
-using Valve.VR;
 
 public class VRKeyboard_Text : MonoBehaviour
 {
@@ -33,7 +32,7 @@ public class VRKeyboard_Text : MonoBehaviour
 
     private KeyboardManager vrKeyboard = null;
     private InputField inputField = null;
-    private readonly SteamVR_Action_Boolean _trigger = SteamVR_Input.GetAction<SteamVR_Action_Boolean>("InteractUI");
+    private readonly XRButtonAction _trigger = XRInput.GetAction("InteractUI");
 
     private float waitTime = 0.2f;
     private float timer = 0.0f;

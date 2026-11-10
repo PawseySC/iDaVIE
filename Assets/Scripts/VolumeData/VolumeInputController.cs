@@ -28,23 +28,12 @@ using LineRenderer;
 using Stateless;
 using TMPro;
 using UnityEngine;
-using Valve.VR;
-using Valve.VR.InteractionSystem;
 using VolumeData;
 using Debug = UnityEngine.Debug;
-using VRHand = Valve.VR.InteractionSystem.Hand;
 
-[RequireComponent(typeof(Player))]
+[RequireComponent(typeof(XRPlayer))]
 public class VolumeInputController : MonoBehaviour
 {
-    private enum VRFamily
-    {
-        Unknown,
-        Oculus,
-        Vive,
-        WindowsMixedReality
-    }
-
     private enum LocomotionState
     {
         Idle,
@@ -91,9 +80,9 @@ public class VolumeInputController : MonoBehaviour
     // public GameObject CanvassPaintMenu;
 
     // Choice of left/right primary hand
-    public SteamVR_Input_Sources PrimaryHand = SteamVR_Input_Sources.RightHand;
+    public XRHandSource PrimaryHand = XRHandSource.RightHand;
 
-    public int PrimaryHandIndex => PrimaryHand == SteamVR_Input_Sources.LeftHand ? 0 : 1;
+    public int PrimaryHandIndex => PrimaryHand == XRHandSource.LeftHand ? 0 : 1;
     public bool HasHoverAnchor => (_hoveredAnchor && _hoveredFeature != null);
     public bool HasEditingAnchor => (_editingAnchor && _editingFeature != null);
     public VolumeDataSetRenderer ActiveDataSet => _volumeDataSets.FirstOrDefault(dataSet => dataSet.isActiveAndEnabled);
@@ -110,12 +99,20 @@ public class VolumeInputController : MonoBehaviour
     public int BrushSize = 1;
     public short SourceId = -1;
     
-    private Player _player;
-    private VRHand[] _hands;
+    private XRPlayer _player;
+    private XRHand[] _hands;
     private Transform[] _handTransforms;
-    private SteamVR_Action_Boolean _grabGripAction;
-    private SteamVR_Action_Boolean _grabPinchAction;
-    private SteamVR_Action_Boolean _quickMenuAction;
+    private readonly Transform[] _gripTransforms = new Transform[2];
+
+    private Vector3 GripPosition(int handIndex)
+    {
+        return XRInput.IsHandTracked(handIndex) && _gripTransforms[handIndex] != null
+            ? _gripTransforms[handIndex].position
+            : _handTransforms[handIndex].position;
+    }
+    private XRButtonAction _grabGripAction;
+    private XRButtonAction _grabPinchAction;
+    private XRButtonAction _quickMenuAction;
     public VolumeDataSetRenderer[] _volumeDataSets;
     public GameObject volumeDatasetManager;
     // public ShapesManager shapesManager;
@@ -137,6 +134,9 @@ public class VolumeInputController : MonoBehaviour
     // Interactions
     public StateMachine<InteractionState, InteractionEvents> InteractionStateMachine { get; private set; }
     private bool _isQuickMenu;
+    public bool IsQuickMenuOpen => _isQuickMenu;
+    private bool _selectionSuppressed;
+    private LaserPointer[] _laserPointers;
     private Feature _hoveredFeature, _editingFeature;
     private FeatureAnchor _hoveredAnchor, _editingAnchor;
     public bool ShowCursorInfo { get; private set; } = true;
@@ -167,8 +167,6 @@ public class VolumeInputController : MonoBehaviour
     private readonly Stopwatch _selectionStopwatch = new Stopwatch();
 
     // VR-family dependent values
-    private VRFamily _vrFamily;
-
     //Shape Selection Scaling
     private bool scalingUp = false;
     private bool scalingDown = false;
@@ -190,77 +188,65 @@ public class VolumeInputController : MonoBehaviour
     public GameObject toastNotificationPrefab = null;
     public GameObject followHead = null;
 
-    // Used for moving the pointer transform to an acceptable position for each controller type
-    private static readonly Dictionary<VRFamily, Vector3> PointerOffsetsLeft = new Dictionary<VRFamily, Vector3>
-    {
-        {VRFamily.Unknown, Vector3.zero},
-        {VRFamily.Oculus, new Vector3(0.005f, -0.035f, 0.0f)},
-        {VRFamily.Vive, new Vector3(0, -0.09f, 0.06f)},
-        {VRFamily.WindowsMixedReality, new Vector3(0.05f, -0.029f, 0.03f)}
-    };
-
-    private static readonly Dictionary<VRFamily, Vector3> PointerOffsetsRight = new Dictionary<VRFamily, Vector3>
-    {
-        {VRFamily.Unknown, Vector3.zero},
-        {VRFamily.Oculus, new Vector3(-0.005f, -0.035f, 0.0f)},
-        {VRFamily.Vive, new Vector3(0, -0.09f, 0.06f)},
-        {VRFamily.WindowsMixedReality, new Vector3(-0.05f, -0.029f, 0.03f)}
-    };
-
     private void OnEnable()
     {
         _config = Config.Instance;
         _tunnellingVignetteOn = _config.tunnellingVignetteOn;
         _maxVignetteIntensity = _config.tunnellingVignetteIntensity;
-        _vrFamily = DetermineVRFamily();
-        Vector3 pointerOffset = PointerOffsetsLeft[_vrFamily];
         if (_player == null)
         {
-            _player = GetComponent<Player>();
+            _player = GetComponent<XRPlayer>();
             _hands = new[] {_player.leftHand, _player.rightHand};
 
             // Set hand transforms to laser pointer position if it exists
             _handTransforms = new Transform[2];
+            _laserPointers = new LaserPointer[2];
             for (var i = 0; i < 2; i++)
             {
                 var laserPointer = _hands[i].GetComponentInChildren<LaserPointer>();
+                _laserPointers[i] = laserPointer;
                 _handTransforms[i] = (laserPointer != null) ? laserPointer.transform : _hands[i].transform;
-                _handTransforms[i].localPosition = pointerOffset;
-            }
 
-            _handTransforms[0].localPosition = PointerOffsetsLeft[_vrFamily];
-            _handTransforms[1].localPosition = PointerOffsetsRight[_vrFamily];
+                // Grip pose of the hand, used for grab movement while hand tracking (the aim pose is unreliable for a fist)
+                var gripObject = new GameObject(i == 0 ? "LeftGripAnchor" : "RightGripAnchor");
+                gripObject.transform.SetParent(_hands[i].transform.parent, false);
+                gripObject.AddComponent<XRPoseDriver>().target = i == 0 ? XRPoseDriver.Target.LeftHandGrip : XRPoseDriver.Target.RightHandGrip;
+                _gripTransforms[i] = gripObject.transform;
+            }
 
 
             _grabGripAction = _player.leftHand.grabGripAction;
             _grabPinchAction = _player.leftHand.grabPinchAction;
-            _quickMenuAction = SteamVR_Input.GetAction<SteamVR_Action_Boolean>("QuickMenu");
+            _quickMenuAction = XRInput.GetAction("QuickMenu");
+
+            var poker = gameObject.AddComponent<QuickMenuPoker>();
+            poker.Initialise(CanvassQuickMenu, _laserPointers[1], _hands[1].transform.parent, _player.hmdTransform);
         }
 
-        _grabGripAction.AddOnChangeListener(OnGripChanged, SteamVR_Input_Sources.LeftHand);
-        _grabGripAction.AddOnChangeListener(OnGripChanged, SteamVR_Input_Sources.RightHand);
-        _grabPinchAction.AddOnChangeListener(OnPinchChanged, SteamVR_Input_Sources.LeftHand);
-        _grabPinchAction.AddOnChangeListener(OnPinchChanged, SteamVR_Input_Sources.RightHand);
-        _quickMenuAction.AddOnChangeListener(OnQuickMenuChanged, SteamVR_Input_Sources.LeftHand);
-        _quickMenuAction.AddOnChangeListener(OnQuickMenuChanged, SteamVR_Input_Sources.RightHand);
-        _hands[0].uiInteractAction.AddOnStateDownListener(OnUiInteractDown, SteamVR_Input_Sources.Any);
-        _hands[1].uiInteractAction.AddOnStateDownListener(OnUiInteractDown, SteamVR_Input_Sources.Any);
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuUp")?.AddOnStateDownListener(OnMenuUpPressed, SteamVR_Input_Sources.LeftHand);
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuUp")?.AddOnStateDownListener(OnMenuUpPressed, SteamVR_Input_Sources.RightHand);
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuDown")?.AddOnStateDownListener(OnMenuDownPressed, SteamVR_Input_Sources.LeftHand);
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuDown")?.AddOnStateDownListener(OnMenuDownPressed, SteamVR_Input_Sources.RightHand);
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuLeft")?.AddOnStateDownListener(OnMenuLeftPressed, SteamVR_Input_Sources.LeftHand);
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuLeft")?.AddOnStateDownListener(OnMenuLeftPressed, SteamVR_Input_Sources.RightHand);
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuRight")?.AddOnStateDownListener(OnMenuRightPressed, SteamVR_Input_Sources.LeftHand);
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuRight")?.AddOnStateDownListener(OnMenuRightPressed, SteamVR_Input_Sources.RightHand);
+        _grabGripAction.AddOnChangeListener(OnGripChanged, XRHandSource.LeftHand);
+        _grabGripAction.AddOnChangeListener(OnGripChanged, XRHandSource.RightHand);
+        _grabPinchAction.AddOnChangeListener(OnPinchChanged, XRHandSource.LeftHand);
+        _grabPinchAction.AddOnChangeListener(OnPinchChanged, XRHandSource.RightHand);
+        _quickMenuAction.AddOnChangeListener(OnQuickMenuChanged, XRHandSource.LeftHand);
+        _quickMenuAction.AddOnChangeListener(OnQuickMenuChanged, XRHandSource.RightHand);
+        _hands[0].uiInteractAction.AddOnStateDownListener(OnUiInteractDown, XRHandSource.Any);
+        _hands[1].uiInteractAction.AddOnStateDownListener(OnUiInteractDown, XRHandSource.Any);
+        XRInput.GetAction("MenuUp").AddOnStateDownListener(OnMenuUpPressed, XRHandSource.LeftHand);
+        XRInput.GetAction("MenuUp").AddOnStateDownListener(OnMenuUpPressed, XRHandSource.RightHand);
+        XRInput.GetAction("MenuDown").AddOnStateDownListener(OnMenuDownPressed, XRHandSource.LeftHand);
+        XRInput.GetAction("MenuDown").AddOnStateDownListener(OnMenuDownPressed, XRHandSource.RightHand);
+        XRInput.GetAction("MenuLeft").AddOnStateDownListener(OnMenuLeftPressed, XRHandSource.LeftHand);
+        XRInput.GetAction("MenuLeft").AddOnStateDownListener(OnMenuLeftPressed, XRHandSource.RightHand);
+        XRInput.GetAction("MenuRight").AddOnStateDownListener(OnMenuRightPressed, XRHandSource.LeftHand);
+        XRInput.GetAction("MenuRight").AddOnStateDownListener(OnMenuRightPressed, XRHandSource.RightHand);
 
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuUp")?.AddOnStateUpListener(OnMenuUpReleased, SteamVR_Input_Sources.LeftHand);
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuUp")?.AddOnStateUpListener(OnMenuUpReleased, SteamVR_Input_Sources.RightHand);
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuDown")?.AddOnStateUpListener(OnMenuDownReleased, SteamVR_Input_Sources.LeftHand);
-        SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuDown")?.AddOnStateUpListener(OnMenuDownReleased, SteamVR_Input_Sources.RightHand);
+        XRInput.GetAction("MenuUp").AddOnStateUpListener(OnMenuUpReleased, XRHandSource.LeftHand);
+        XRInput.GetAction("MenuUp").AddOnStateUpListener(OnMenuUpReleased, XRHandSource.RightHand);
+        XRInput.GetAction("MenuDown").AddOnStateUpListener(OnMenuDownReleased, XRHandSource.LeftHand);
+        XRInput.GetAction("MenuDown").AddOnStateUpListener(OnMenuDownReleased, XRHandSource.RightHand);
 
-        // SteamVR_Input.GetAction<SteamVR_Action_Boolean>("InteractUI")?.AddOnChangeListener(OnTriggerChanged, SteamVR_Input_Sources.LeftHand);
-        // SteamVR_Input.GetAction<SteamVR_Action_Boolean>("InteractUI")?.AddOnChangeListener(OnTriggerChanged, SteamVR_Input_Sources.RightHand);
+        // XRInput.GetAction("InteractUI").AddOnChangeListener(OnTriggerChanged, XRHandSource.LeftHand);
+        // XRInput.GetAction("InteractUI").AddOnChangeListener(OnTriggerChanged, XRHandSource.RightHand);
 
 
         UpdateDataSets();
@@ -352,28 +338,28 @@ public class VolumeInputController : MonoBehaviour
     {
         if (_player != null)
         {
-            _grabGripAction.RemoveOnChangeListener(OnGripChanged, SteamVR_Input_Sources.LeftHand);
-            _grabGripAction.RemoveOnChangeListener(OnGripChanged, SteamVR_Input_Sources.RightHand);
-            _grabPinchAction.RemoveOnChangeListener(OnPinchChanged, SteamVR_Input_Sources.LeftHand);
-            _grabPinchAction.RemoveOnChangeListener(OnPinchChanged, SteamVR_Input_Sources.RightHand);
-            _quickMenuAction.RemoveOnChangeListener(OnQuickMenuChanged, SteamVR_Input_Sources.LeftHand);
-            _quickMenuAction.RemoveOnChangeListener(OnQuickMenuChanged, SteamVR_Input_Sources.RightHand);
-            _hands[0].uiInteractAction.RemoveOnStateDownListener(OnUiInteractDown, SteamVR_Input_Sources.Any);
-            _hands[1].uiInteractAction.RemoveOnStateDownListener(OnUiInteractDown, SteamVR_Input_Sources.Any);
-            SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuUp")?.RemoveOnStateDownListener(OnMenuUpPressed, SteamVR_Input_Sources.LeftHand);
-            SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuUp")?.RemoveOnStateDownListener(OnMenuUpPressed, SteamVR_Input_Sources.RightHand);
-            SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuDown")?.RemoveOnStateDownListener(OnMenuDownPressed, SteamVR_Input_Sources.LeftHand);
-            SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuDown")?.RemoveOnStateDownListener(OnMenuDownPressed, SteamVR_Input_Sources.RightHand);
-            SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuLeft")?.RemoveOnStateDownListener(OnMenuLeftPressed, SteamVR_Input_Sources.LeftHand);
-            SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuLeft")?.RemoveOnStateDownListener(OnMenuLeftPressed, SteamVR_Input_Sources.RightHand);
-            SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuRight")?.RemoveOnStateDownListener(OnMenuRightPressed, SteamVR_Input_Sources.LeftHand);
-            SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuRight")?.RemoveOnStateDownListener(OnMenuRightPressed, SteamVR_Input_Sources.RightHand);
-            // SteamVR_Input.GetAction<SteamVR_Action_Boolean>("InteractUI")?.RemoveOnChangeListener(OnTriggerChanged, SteamVR_Input_Sources.LeftHand);
-            // SteamVR_Input.GetAction<SteamVR_Action_Boolean>("InteractUI")?.RemoveOnChangeListener(OnTriggerChanged, SteamVR_Input_Sources.RightHand);
+            _grabGripAction.RemoveOnChangeListener(OnGripChanged, XRHandSource.LeftHand);
+            _grabGripAction.RemoveOnChangeListener(OnGripChanged, XRHandSource.RightHand);
+            _grabPinchAction.RemoveOnChangeListener(OnPinchChanged, XRHandSource.LeftHand);
+            _grabPinchAction.RemoveOnChangeListener(OnPinchChanged, XRHandSource.RightHand);
+            _quickMenuAction.RemoveOnChangeListener(OnQuickMenuChanged, XRHandSource.LeftHand);
+            _quickMenuAction.RemoveOnChangeListener(OnQuickMenuChanged, XRHandSource.RightHand);
+            _hands[0].uiInteractAction.RemoveOnStateDownListener(OnUiInteractDown, XRHandSource.Any);
+            _hands[1].uiInteractAction.RemoveOnStateDownListener(OnUiInteractDown, XRHandSource.Any);
+            XRInput.GetAction("MenuUp").RemoveOnStateDownListener(OnMenuUpPressed, XRHandSource.LeftHand);
+            XRInput.GetAction("MenuUp").RemoveOnStateDownListener(OnMenuUpPressed, XRHandSource.RightHand);
+            XRInput.GetAction("MenuDown").RemoveOnStateDownListener(OnMenuDownPressed, XRHandSource.LeftHand);
+            XRInput.GetAction("MenuDown").RemoveOnStateDownListener(OnMenuDownPressed, XRHandSource.RightHand);
+            XRInput.GetAction("MenuLeft").RemoveOnStateDownListener(OnMenuLeftPressed, XRHandSource.LeftHand);
+            XRInput.GetAction("MenuLeft").RemoveOnStateDownListener(OnMenuLeftPressed, XRHandSource.RightHand);
+            XRInput.GetAction("MenuRight").RemoveOnStateDownListener(OnMenuRightPressed, XRHandSource.LeftHand);
+            XRInput.GetAction("MenuRight").RemoveOnStateDownListener(OnMenuRightPressed, XRHandSource.RightHand);
+            // XRInput.GetAction("InteractUI").RemoveOnChangeListener(OnTriggerChanged, XRHandSource.LeftHand);
+            // XRInput.GetAction("InteractUI").RemoveOnChangeListener(OnTriggerChanged, XRHandSource.RightHand);
         }
     }
 
-    private void OnUiInteractDown(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource)
+    private void OnUiInteractDown(XRButtonAction fromAction, XRHandSource fromSource)
     {
         if (_locomotionState == LocomotionState.EditingThresholdMax || 
             _locomotionState == LocomotionState.EditingThresholdMin ||
@@ -388,7 +374,7 @@ public class VolumeInputController : MonoBehaviour
         }
     }
 
-    private void OnMenuUpPressed(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource)
+    private void OnMenuUpPressed(XRButtonAction fromAction, XRHandSource fromSource)
     {
         if(_shapeSelection && fromSource == PrimaryHand) {
             // ShowSelectableShape(shapesManager.GetNextShape());
@@ -407,7 +393,7 @@ public class VolumeInputController : MonoBehaviour
         }
     }
 
-    private void OnMenuUpReleased(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource)
+    private void OnMenuUpReleased(XRButtonAction fromAction, XRHandSource fromSource)
     {
         if (fromSource == PrimaryHand && scrollSelected)
         {
@@ -419,7 +405,7 @@ public class VolumeInputController : MonoBehaviour
         }
     }
 
-    private void OnMenuDownPressed(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource)
+    private void OnMenuDownPressed(XRButtonAction fromAction, XRHandSource fromSource)
     {
         if(_shapeSelection && fromSource == PrimaryHand) {
             // ShowSelectableShape(shapesManager.GetPreviousShape());
@@ -437,7 +423,7 @@ public class VolumeInputController : MonoBehaviour
         }
     }
 
-    private void OnMenuDownReleased(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource)
+    private void OnMenuDownReleased(XRButtonAction fromAction, XRHandSource fromSource)
     {
         if (fromSource == PrimaryHand && scrollSelected)
         {
@@ -449,7 +435,7 @@ public class VolumeInputController : MonoBehaviour
         }
     }
 
-    private void OnMenuLeftPressed(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource)
+    private void OnMenuLeftPressed(XRButtonAction fromAction, XRHandSource fromSource)
     {
         // if(fromSource == PrimaryHand && _shapeSelection) {
         //     shapesManager.ChangeShapeMode();
@@ -462,7 +448,7 @@ public class VolumeInputController : MonoBehaviour
         }
     }
     
-    private void OnMenuRightPressed(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource)
+    private void OnMenuRightPressed(XRButtonAction fromAction, XRHandSource fromSource)
     {
 		if(fromSource == PrimaryHand && _shapeSelection) {
             // shapesManager.ChangeShapeMode();
@@ -474,7 +460,7 @@ public class VolumeInputController : MonoBehaviour
         }
     }
 
-    public void RedoBrushStroke(SteamVR_Input_Sources fromSource)
+    public void RedoBrushStroke(XRHandSource fromSource)
     {
         if (ActiveDataSet?.Mask?.RedoBrushStroke() ?? false)
         {
@@ -483,7 +469,7 @@ public class VolumeInputController : MonoBehaviour
         }
     }
 
-    public void UndoBrushStroke(SteamVR_Input_Sources fromSource)
+    public void UndoBrushStroke(XRHandSource fromSource)
     {
         if (ActiveDataSet?.Mask?.UndoBrushStroke() ?? false)
         {
@@ -516,7 +502,7 @@ public class VolumeInputController : MonoBehaviour
         ActiveDataSet?.SetCursorPosition(_handTransforms[PrimaryHandIndex].position, BrushSize);
     }
 
-    private void OnQuickMenuChanged(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource, bool newState)
+    private void OnQuickMenuChanged(XRButtonAction fromAction, XRHandSource fromSource, bool newState)
     {
         // Use primary hand for voice command activation (push-to-talk)
         if (fromSource == PrimaryHand)
@@ -546,9 +532,16 @@ public class VolumeInputController : MonoBehaviour
             return;
         }
 
+        // Opening is blocked while pointing at a UI panel; releasing always closes
+        var quickMenuPointer = _laserPointers[fromSource == XRHandSource.LeftHand ? 0 : 1];
+        if (newState && (_grabGripAction.GetState(fromSource) || (quickMenuPointer != null && quickMenuPointer.IsPointingAtUI)))
+        {
+            return;
+        }
+
         if (newState && InteractionStateMachine.State == InteractionState.IdleSelecting)
         {
-            StartRequestQuickMenu(fromSource == SteamVR_Input_Sources.LeftHand ? 0 : 1);
+            StartRequestQuickMenu(fromSource == XRHandSource.LeftHand ? 0 : 1);
         }
         else
         {
@@ -556,18 +549,29 @@ public class VolumeInputController : MonoBehaviour
         }
     }
 
-    private void OnGripChanged(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource, bool newState)
+    private void OnGripChanged(XRButtonAction fromAction, XRHandSource fromSource, bool newState)
     {
-        int gripCount = (_grabGripAction.GetState(SteamVR_Input_Sources.LeftHand) ? 1 : 0) + (_grabGripAction.GetState(SteamVR_Input_Sources.RightHand) ? 1 : 0);
+        if (newState && _isQuickMenu && fromSource == XRHandSource.LeftHand)
+        {
+            EndRequestQuickMenu();
+        }
+
+        int gripCount = (_grabGripAction.GetState(XRHandSource.LeftHand) ? 1 : 0) + (_grabGripAction.GetState(XRHandSource.RightHand) ? 1 : 0);
 
         for (var i = 0; i < 2; i++)
         {
-            _currentGripPositions[i] = _handTransforms[i].position;
+            _currentGripPositions[i] = GripPosition(i);
         }
 
+        // Both grips can release in the same frame, so every state is reconciled with the new grip count
         switch (gripCount)
         {
             case 0:
+                if (_locomotionState == LocomotionState.Scaling)
+                {
+                    StateTransitionScalingToMoving();
+                }
+
                 StateTransitionMovingToIdle();
                 break;
             case 1:
@@ -576,23 +580,45 @@ public class VolumeInputController : MonoBehaviour
                 {
                     StateTransitionIdleToMoving();
                 }
-                else
+                else if (_locomotionState == LocomotionState.Scaling)
                 {
                     StateTransitionScalingToMoving();
                 }
 
                 break;
             case 2:
-                StateTransitionMovingToScaling();
+                if (_locomotionState == LocomotionState.Idle)
+                {
+                    StateTransitionIdleToMoving();
+                }
+
+                if (_locomotionState != LocomotionState.Scaling)
+                {
+                    StateTransitionMovingToScaling();
+                }
                 break;
         }
     }
 
-    private void OnPinchChanged(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource, bool newState)
+    private void OnPinchChanged(XRButtonAction fromAction, XRHandSource fromSource, bool newState)
     {
         // Skip input from secondary hand
         if (fromSource != PrimaryHand)
         {
+            return;
+        }
+
+        // Selection is disabled while the quick menu is open or the laser pointer is on any UI, so UI clicks don't also select
+        var pointer = _laserPointers[fromSource == XRHandSource.LeftHand ? 0 : 1];
+        if (newState && (_isQuickMenu || _grabGripAction.GetState(XRHandSource.Any) || (pointer != null && pointer.IsPointingAtUI)))
+        {
+            _selectionSuppressed = true;
+            return;
+        }
+
+        if (!newState && _selectionSuppressed)
+        {
+            _selectionSuppressed = false;
             return;
         }
 
@@ -677,17 +703,30 @@ public class VolumeInputController : MonoBehaviour
     private void StartRequestQuickMenu(int handIndex)
     {
         CanvassQuickMenu.transform.SetParent(_handTransforms[handIndex], false);
-        CanvassQuickMenu.transform.localPosition= new Vector3(-0.1f,(handIndex == 0 ? 1: -1) * 0.175f, 0.10f);
-        CanvassQuickMenu.transform.localRotation= Quaternion.Euler((handIndex == 0 ? 1: -1) * -3.25f,15f, 90f);
+        // The offsets below were authored for a pointer frame rolled by -90 degrees about its forward axis; the OpenXR aim pose is not rolled
+        var legacyRoll = Quaternion.Euler(0f, 0f, -90f);
+        CanvassQuickMenu.transform.localPosition = legacyRoll * new Vector3(-0.1f,(handIndex == 0 ? 1: -1) * 0.175f, 0.10f);
+        CanvassQuickMenu.transform.localRotation = legacyRoll * Quaternion.Euler((handIndex == 0 ? 1: -1) * -3.25f,15f, 90f);
         CanvassQuickMenu.transform.localScale = new Vector3(0.0005f, 0.0005f, 0.0005f);
         CanvassQuickMenu.SetActive(true);
         _isQuickMenu = true;
+        if (_laserPointers[handIndex] != null)
+        {
+            _laserPointers[handIndex].Suppressed = true;
+        }
     }
 
     private void EndRequestQuickMenu()
     {
         CanvassQuickMenu.SetActive(false);
         _isQuickMenu = false;
+        foreach (var pointer in _laserPointers)
+        {
+            if (pointer != null)
+            {
+                pointer.Suppressed = false;
+            }
+        }
     }
 
     private void StartSelection()
@@ -732,8 +771,8 @@ public class VolumeInputController : MonoBehaviour
     private void StateTransitionMovingToScaling()
     {
         _locomotionState = LocomotionState.Scaling;
-        _startGripSeparation = _handTransforms[0].position - _handTransforms[1].position;
-        _startGripCenter = (_handTransforms[0].position + _handTransforms[1].position) / 2.0f;
+        _startGripSeparation = GripPosition(0) - GripPosition(1);
+        _startGripCenter = (GripPosition(0) + GripPosition(1)) / 2.0f;
         _starGripForwardAxis = Vector3.Cross(Vector3.up, _startGripSeparation.normalized).normalized;
         _rotationYawCumulative = 0;
         _rotationRollCumulative = 0;
@@ -890,7 +929,7 @@ public class VolumeInputController : MonoBehaviour
         Vector3 previousGripSeparation = _currentGripPositions[0] - _currentGripPositions[1];
         for (var i = 0; i < 2; i++)
         {
-            _currentGripPositions[i] = _handTransforms[i].position;
+            _currentGripPositions[i] = GripPosition(i);
         }
 
         // Adjusting the scaling based on the ratio between the initial grip separation and the current grip separation is more accurate
@@ -1017,7 +1056,7 @@ public class VolumeInputController : MonoBehaviour
         for (var i = 0; i < 2; i++)
         {
             var previousPosition = _currentGripPositions[i];
-            _currentGripPositions[i] = _handTransforms[i].position;
+            _currentGripPositions[i] = GripPosition(i);
             if (_grabGripAction.GetState(_hands[i].handType))
             {
                 var delta = _currentGripPositions[i] - previousPosition;
@@ -1291,50 +1330,6 @@ public class VolumeInputController : MonoBehaviour
         // TODO: update scaling text
     }
 
-    private static VRFamily DetermineVRFamily()
-    {
-        try
-        {
-            var instance = SteamVR.instance;
-            if (instance == null)
-            {
-                Debug.Log("SteamVR.instance is null; cannot determine VR family.");
-                return VRFamily.Unknown;
-            }
-
-            var model = instance.hmd_ModelNumber;
-            if (string.IsNullOrEmpty(model))
-            {
-                Debug.Log("SteamVR.instance.hmd_ModelNumber is null or empty; returning Unknown VR family.");
-                return VRFamily.Unknown;
-            }
-
-            string vrModel = model.ToLower();
-            if (vrModel.Contains("oculus"))
-            {
-                return VRFamily.Oculus;
-            }
-
-            if (vrModel.Contains("vive") || vrModel.Contains("index"))
-            {
-                return VRFamily.Vive;
-            }
-
-            if (vrModel.Contains("mixed reality") || vrModel.Contains("acer"))
-            {
-                return VRFamily.WindowsMixedReality;
-            }
-
-            Debug.Log($"Unknown VR model {vrModel}!");
-            return VRFamily.Unknown;
-        }
-        catch (Exception ex)
-        {
-            Debug.Log($"Error determining VR family: {ex}");
-            return VRFamily.Unknown;
-        }
-    }
-
     /// <summary>
     /// Teleports the cube to place a given bounds directly in the user's view.
     /// </summary>
@@ -1385,9 +1380,9 @@ public class VolumeInputController : MonoBehaviour
         }
     }
 
-    public void VibrateController(SteamVR_Input_Sources hand, float duration = 0.25f, float frequency = 100.0f, float amplitude = 1.0f)
+    public void VibrateController(XRHandSource hand, float duration = 0.25f, float frequency = 100.0f, float amplitude = 1.0f)
     {
-        _player.leftHand.hapticAction.Execute(0, duration, frequency, amplitude, hand);
+        XRInput.Vibrate(hand, duration, amplitude);
     }
 
     public void SetHoveredFeature(FeatureSetManager featureSetManager, FeatureAnchor featureAnchor)
@@ -1459,7 +1454,7 @@ public class VolumeInputController : MonoBehaviour
     /// A function to add a new location to _videoPosRecorder's list, which can be either the user pressing a button, or by voice command.
     /// </summary>
     /// <param name="fromSource">The hand that triggered this command – will always be PrimaryHand</param>
-    public void AddNewLocation(SteamVR_Input_Sources fromSource)
+    public void AddNewLocation(XRHandSource fromSource)
     {
         VideoPosRecorder.videoLocRecMode mode = _videoPosRecorder.GetRecordingMode();
         switch (mode)
@@ -1553,7 +1548,7 @@ public class VolumeInputController : MonoBehaviour
         _lineRotationAxes?.Destroy();
     }
 
-    // private void OnTriggerChanged(SteamVR_Action_Boolean fromAction, SteamVR_Input_Sources fromSource, bool newState) {
+    // private void OnTriggerChanged(XRButtonAction fromAction, XRHandSource fromSource, bool newState) {
     //     if(_shapeSelection) {
     //         GameObject moveableShape = shapesManager.GetMoveableShape();
     //         if(moveableShape != null) {

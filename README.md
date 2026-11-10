@@ -12,13 +12,13 @@ The compiled executable can be downloaded from this repository's [releases](http
 
 #### Prerequisites
 **Hardware:**
-In order to run iDaVIE, a system capable of running SteamVR is required. The system requirements are given on the [SteamVR store page](https://store.steampowered.com/app/250820/SteamVR/).
+In order to run iDaVIE, a system capable of running an OpenXR-compatible VR runtime is required.
 
 iDaVIE requires at least an NVIDIA GTX 1080, or an AMD RX 5700 XT, or above. For full performance, we recommend an NVIDIA RTX 3070 or AMD RX 6800 XT GPU or newer.
 
 A quad-core or higher CPU is recommended. At least 16 GB of RAM is required. However, the size of the data cubes usable will depend heavily on system memory capacity. We recommend 32 GB, or 64 GB to support large data cubes.
 
-As a VR application, iDaVIE requires a VR headset to operate. Any VR headset compatible with SteamVR should function. The following VR headsets are recommended (**tested**):
+As a VR application, iDaVIE requires a VR headset to operate. Any VR headset with an OpenXR runtime should function. The following VR headsets are recommended (**tested**):
 
  - **Meta Rift S**
  - **Meta Quest 2**
@@ -28,7 +28,7 @@ As a VR application, iDaVIE requires a VR headset to operate. Any VR headset com
  - Valve Index
  - Samsung Odyssey
 
-Note: All of these headsets should work, but you might have to [change the control bindings](https://steamcommunity.com/sharedfiles/filedetails/?id=2029205314) in the SteamVR interface.
+Note: All of these headsets should work, but controller buttons are mapped by OpenXR interaction profile (Oculus Touch, Valve Index, HTC Vive, WMR, HP Reverb G2).
 
 In the IDIA Visualisation Lab we use the Meta Quest 2 and the Meta Rift S headsets, with a dedicated machine in the lab and GPU-powered laptops while on the road.
 
@@ -36,7 +36,7 @@ In the IDIA Visualisation Lab we use the Meta Quest 2 and the Meta Rift S headse
 In order to run iDaVIE, the following software needs to be installed:
 
 * Windows 10 (version 1903 or newer) is required.
-* The SteamVR runtime is required. Note that in order to start SteamVR, some headsets (e.g., Meta headsets) require additional software to be installed. Instructions should be provided with the headset's manual.
+* An OpenXR runtime (e.g., SteamVR, Oculus/Meta Link, or Windows Mixed Reality) must be set as active. Note that some headsets (e.g., Meta headsets) require additional software to be installed. Instructions should be provided with the headset's manual.
 * The latest 64-bit (X64) [Visual C++ redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) needs to be installed.
 
 ### Contributing
@@ -102,7 +102,7 @@ A library of publications that utilised iDaVIE can be found on the SAO Astrophys
 #### Notice
 iDaVIE is mainly built using the [Unity game engine](https://unity.com/) and with the following third-party libraries or adaptations of third-party libraries:
 
-* [SteamVR plug-in](https://github.com/ValveSoftware/steamvr_unity_plugin)
+
 * [NVIDIA OpenGL SDK Render to 3D Texture](http://developer.download.nvidia.com/SDK/10/opengl/samples.html)
 * [NuGet for Unity plug-in](https://github.com/GlitchEnzo/NuGetForUnity)
 * [UnityStandaloneFileBrowser](https://github.com/gkngkc/UnityStandaloneFileBrowser)

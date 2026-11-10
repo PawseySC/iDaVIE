@@ -20,7 +20,6 @@
  *
  */
 using UnityEngine;
-using Valve.VR;
 
 namespace UI
 {
@@ -33,11 +32,11 @@ namespace UI
         public float MinScale = 1e-4f;
         public float MaxScale = 1e-2f;
         private bool _isDragging;
-        private SteamVR_Input_Sources _handType;
-        public SteamVR_Action_Boolean menuUpAction = SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuUp");
-        public SteamVR_Action_Boolean menuDownAction = SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuDown");
-        public SteamVR_Action_Boolean menuLeftAction = SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuLeft");
-        public SteamVR_Action_Boolean menuRightAction = SteamVR_Input.GetAction<SteamVR_Action_Boolean>("MenuRight");
+        private XRHandSource _handType;
+        public XRButtonAction menuUpAction = XRInput.GetAction("MenuUp");
+        public XRButtonAction menuDownAction = XRInput.GetAction("MenuDown");
+        public XRButtonAction menuLeftAction = XRInput.GetAction("MenuLeft");
+        public XRButtonAction menuRightAction = XRInput.GetAction("MenuRight");
 
         public void OnDragStarted(PointerController parent)
         {
