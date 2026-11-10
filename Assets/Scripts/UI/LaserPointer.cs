@@ -102,8 +102,11 @@ public class LaserPointer : MonoBehaviour
         }
 
         _meshRenderer = _pointer.GetComponent<MeshRenderer>();
-        Material newMaterial = new Material(Shader.Find("Unlit/Color"));
+        // Unlit/Color is stripped from builds unless referenced, so fall back to the renderer's own shader
+        Shader pointerShader = Shader.Find("Unlit/Color") ?? _meshRenderer.sharedMaterial.shader;
+        Material newMaterial = new Material(pointerShader);
         newMaterial.SetColor("_Color", Color);
+        newMaterial.SetColor("_BaseColor", Color);
         _meshRenderer.material = newMaterial;
         _hand = GetComponentInParent<XRHand>();
     }
