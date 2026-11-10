@@ -83,37 +83,26 @@ Set-Location $PluginBuildFolderName
 
 Write-Host "Downloading packages..."
 Write-Progress -Activity "Downloading packages..." -Status "0% complete" -PercentComplete 0
-if (Test-Path ".\steamvr.unitypackage")
-{
-	Write-Progress "steamvr.unitypackage exists already" -Status "25% complete" -PercentComplete 25
-}
-else
-{
-	Write-Progress "fetching steamvr.unitypackage... " -Status "0% complete" -PercentComplete 0
-	Invoke-WebRequest https://github.com/ValveSoftware/steamvr_unity_plugin/releases/download/2.7.3/steamvr_2_7_3.unitypackage -OutFile steamvr.unitypackage
-	Write-Progress "Done." -Status "25% complete" -PercentComplete 25
-}
-
 if (Test-Path ".\nuget.unitypackage")
 {
-	Write-Progress "nuget.unitypackage exists already" -Status "50% complete" -PercentComplete 50
+	Write-Progress "nuget.unitypackage exists already" -Status "33% complete" -PercentComplete 33
 }
 else
 {
-	Write-Progress "fetching nuget.unitypackage... " -Status "25% complete" -PercentComplete 25
+	Write-Progress "fetching nuget.unitypackage... " -Status "0% complete" -PercentComplete 0
 	Invoke-WebRequest https://github.com/GlitchEnzo/NuGetForUnity/releases/download/v3.0.5/NugetForUnity.3.0.5.unitypackage -OutFile nuget.unitypackage
-	Write-Progress "Done." -Status "50% complete" -PercentComplete 50
+	Write-Progress "Done." -Status "33% complete" -PercentComplete 33
 }
 
 if (Test-Path ".\scroll_rect.unitypackage")
 {
-	Write-Progress "scroll_rect.unitypackage exists already" -Status "75% complete" -PercentComplete 75
+	Write-Progress "scroll_rect.unitypackage exists already" -Status "66% complete" -PercentComplete 66
 }
 else
 {
-	Write-Progress "fetching scroll_rect.unitypackage... " -Status "50% complete" -PercentComplete 50
+	Write-Progress "fetching scroll_rect.unitypackage... " -Status "33% complete" -PercentComplete 33
 	Invoke-WebRequest https://github.com/idia-astro/Recyclable-Scroll-Rect/releases/download/v1.0/recyclable-scroll-rect.unitypackage -OutFile scroll_rect.unitypackage
-	Write-Progress "Done." -Status "75% complete" -PercentComplete 75
+	Write-Progress "Done." -Status "66% complete" -PercentComplete 66
 }
 
 if (Test-Path ".\file_browser.unitypackage")
@@ -136,20 +125,16 @@ Write-Progress "Importing TextMeshPro package... " -Status "0% complete" -Percen
 Start-Process "$UNITYPATH" -Wait -ArgumentList "-projectPath $PSScriptRoot -batchmode -nographics -ignorecompilererrors -logfile $PSScriptRoot\import0.log -importPackage $PSScriptRoot\plugin_build\textMeshPro-3.0.6.unitypackage -quit"
 Write-Progress "TextMeshPro package imported" -Status "20% complete" -PercentComplete 20
 
-Write-Progress "Importing SteamVR package... " -Status "20% complete" -PercentComplete 20
-Start-Process "$UNITYPATH" -Wait -ArgumentList "-projectPath $PSScriptRoot -batchmode -nographics -ignorecompilererrors -logfile $PSScriptRoot\import1.log -importPackage $PSScriptRoot\plugin_build\steamvr.unitypackage -quit"
-Write-Progress "SteamVR package imported" -Status "40% complete" -PercentComplete 40
+Write-Progress "Extracting nuget.unitypackage... " -Status "25% complete" -PercentComplete 25
+Start-Process "$UNITYPATH" -Wait -ArgumentList "-projectPath $PSScriptRoot -batchmode -nographics -ignorecompilererrors -logfile $PSScriptRoot\import1.log -importPackage $PSScriptRoot\plugin_build\nuget.unitypackage -quit"
+Write-Progress "NuGet package imported" -Status "50% complete" -PercentComplete 50
 
-Write-Progress "Extracting nuget.unitypackage... " -Status "40% complete" -PercentComplete 40
-Start-Process "$UNITYPATH" -Wait -ArgumentList "-projectPath $PSScriptRoot -batchmode -nographics -ignorecompilererrors -logfile $PSScriptRoot\import2.log -importPackage $PSScriptRoot\plugin_build\nuget.unitypackage -quit"
-Write-Progress "NuGet package imported" -Status "60% complete" -PercentComplete 60
+Write-Progress "Extracting file_browser.unitypackage... " -Status "50% complete" -PercentComplete 50
+Start-Process "$UNITYPATH" -Wait -ArgumentList "-projectPath $PSScriptRoot -batchmode -nographics -ignorecompilererrors -logfile $PSScriptRoot\import2.log -importPackage $PSScriptRoot\plugin_build\file_browser.unitypackage -quit"
+Write-Progress "File_browser package imported" -Status "75% complete" -PercentComplete 75
 
-Write-Progress "Extracting file_browser.unitypackage... " -Status "60% complete" -PercentComplete 60
-Start-Process "$UNITYPATH" -Wait -ArgumentList "-projectPath $PSScriptRoot -batchmode -nographics -ignorecompilererrors -logfile $PSScriptRoot\import3.log -importPackage $PSScriptRoot\plugin_build\file_browser.unitypackage -quit"
-Write-Progress "File_browser package imported" -Status "80% complete" -PercentComplete 80
-
-Write-Progress "Extracting scroll_rect.unitypackage... " -Status "80% complete" -PercentComplete 80
-Start-Process "$UNITYPATH" -Wait -ArgumentList "-projectPath $PSScriptRoot -batchmode -nographics -ignorecompilererrors -logfile $PSScriptRoot\import4.log -importPackage $PSScriptRoot\plugin_build\scroll_rect.unitypackage -quit"
+Write-Progress "Extracting scroll_rect.unitypackage... " -Status "75% complete" -PercentComplete 75
+Start-Process "$UNITYPATH" -Wait -ArgumentList "-projectPath $PSScriptRoot -batchmode -nographics -ignorecompilererrors -logfile $PSScriptRoot\import3.log -importPackage $PSScriptRoot\plugin_build\scroll_rect.unitypackage -quit"
 Write-Progress "scroll_rect.unitypackage imported" -Status "100% complete" -PercentComplete 100
 Write-Host "Packages imported."
 
@@ -165,10 +150,29 @@ else
 	if (!(Test-Path "$PSScriptRoot\Packages")){
 		New-Item -ItemType Directory -Path "$PSScriptRoot\Packages"
 	}
-	$Manifest = @{"dependencies" = @{}}
+	$Manifest = [pscustomobject]@{"dependencies" = [pscustomobject]@{}}
 }
 
-$Manifest.dependencies | Add-Member -MemberType NoteProperty -Name "com.unity.mathematics" -Value "1.3.2" -Force
+# UPM packages the project needs: mathematics, plus OpenXR with the Input System, XR Hands and the XR Interaction Toolkit (hand and controller visuals)
+$UpmPackages = [ordered]@{
+	"com.unity.mathematics" = "1.3.2"
+	"com.unity.inputsystem" = "1.7.0"
+	"com.unity.xr.management" = "4.5.0"
+	"com.unity.xr.openxr" = "1.11.0"
+	"com.unity.xr.hands" = "1.4.1"
+	"com.unity.xr.interaction.toolkit" = "2.5.4"
+}
+foreach ($Package in $UpmPackages.GetEnumerator())
+{
+	$Manifest.dependencies | Add-Member -MemberType NoteProperty -Name $Package.Key -Value $Package.Value -Force
+}
+
+# Packages from the previous SteamVR-based setup that are no longer used
+foreach ($Obsolete in @("com.valvesoftware.unity.openvr", "com.unity.xr.openvr.standalone"))
+{
+	$Manifest.dependencies.PSObject.Properties.Remove($Obsolete)
+}
+
 $Manifest | ConvertTo-Json -Depth 10 | Out-File "$PSScriptRoot\Packages\manifest.json" -Encoding utf8
 
 Write-Host "Configuration complete!"
