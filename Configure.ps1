@@ -155,12 +155,12 @@ else
 
 # UPM packages the project needs: mathematics, plus OpenXR with the Input System, XR Hands and the XR Interaction Toolkit (hand and controller visuals)
 $UpmPackages = [ordered]@{
-	"com.unity.mathematics" = "1.3.2"
-	"com.unity.inputsystem" = "1.7.0"
-	"com.unity.xr.management" = "4.5.0"
-	"com.unity.xr.openxr" = "1.11.0"
-	"com.unity.xr.hands" = "1.4.1"
-	"com.unity.xr.interaction.toolkit" = "2.5.4"
+	"com.unity.mathematics" = "1.4.0"
+	"com.unity.inputsystem" = "1.20.1"
+	"com.unity.xr.management" = "4.7.0"
+	"com.unity.xr.openxr" = "1.18.0"
+	"com.unity.xr.hands" = "1.9.0"
+	"com.unity.xr.interaction.toolkit" = "3.6.1"
 }
 foreach ($Package in $UpmPackages.GetEnumerator())
 {
