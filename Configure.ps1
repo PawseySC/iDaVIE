@@ -161,6 +161,7 @@ $UpmPackages = [ordered]@{
 	"com.unity.xr.openxr" = "1.18.0"
 	"com.unity.xr.hands" = "1.9.0"
 	"com.unity.xr.interaction.toolkit" = "3.6.1"
+	"com.unity.render-pipelines.universal" = "17.6.0"
 }
 foreach ($Package in $UpmPackages.GetEnumerator())
 {

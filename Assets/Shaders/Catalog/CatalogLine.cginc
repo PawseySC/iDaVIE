@@ -133,3 +133,13 @@ float4 fsSimple(FragmentShaderInput input) : COLOR
 {
     return GetVignette(input.position.xy, input.color * input.opacity);
 }
+
+// Single entry point: the dataset is drawn with Graphics.RenderPrimitives (one pass), so the coordinate system is a keyword
+VertexShaderOutput vsLineEntry(uint id : SV_VertexID)
+{
+#ifdef SPHERICAL_COORDS
+    return vsLineSpherical(id);
+#else
+    return vsLine(id);
+#endif
+}

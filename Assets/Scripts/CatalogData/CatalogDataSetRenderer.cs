@@ -666,15 +666,32 @@ namespace CatalogData
             Gizmos.DrawWireCube(transform.position, transform.localScale);
         }
 
-        void OnRenderObject()
+        void LateUpdate()
         {
+            if (_catalogMaterial == null || _dataSet == null || _dataSet.N <= 0)
+            {
+                return;
+            }
+
             // Update the object transform and point scale on the GPU
             _catalogMaterial.SetMatrix(_idDataSetMatrix, transform.localToWorldMatrix);
             _catalogMaterial.SetFloat(_idScalingFactor, transform.localScale.x);
-            // Shader defines two passes: Pass #0 uses cartesian coordinates and Pass #1 uses spherical coordinates
-            _catalogMaterial.SetPass(DataMapping.Spherical ? 1 : 0);
-            // Render points on the GPU using vertex pulling
-            Graphics.DrawProceduralNow(MeshTopology.Points, _dataSet.N);
+            // Cartesian and spherical coordinates are selected by a shader keyword
+            if (DataMapping.Spherical)
+            {
+                _catalogMaterial.EnableKeyword("SPHERICAL_COORDS");
+            }
+            else
+            {
+                _catalogMaterial.DisableKeyword("SPHERICAL_COORDS");
+            }
+
+            // Render points on the GPU using vertex pulling. RenderPrimitives works in any render pipeline, unlike immediate-mode draws
+            var renderParams = new RenderParams(_catalogMaterial)
+            {
+                worldBounds = new Bounds(Vector3.zero, Vector3.one * 100000f)
+            };
+            Graphics.RenderPrimitives(renderParams, MeshTopology.Points, _dataSet.N);
         }
 
         void OnDestroy()

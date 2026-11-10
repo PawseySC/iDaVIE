@@ -1139,19 +1139,29 @@ namespace VolumeData
             ThresholdMax = InitialThresholdMax;
         }
 
-        void OnRenderObject()
+        private readonly MaterialPropertyBlock _existingMaskProps = new MaterialPropertyBlock();
+        private readonly MaterialPropertyBlock _addedMaskProps = new MaterialPropertyBlock();
+
+        void LateUpdate()
         {
-            if (IsFullResolution && DisplayMask && _maskDataSet?.ExistingMaskBuffer != null)
+            if (!IsFullResolution || !DisplayMask || _maskMaterialInstance == null)
             {
-                _maskMaterialInstance.SetBuffer(MaterialID.MaskEntries, _maskDataSet.ExistingMaskBuffer);
-                _maskMaterialInstance.SetPass(0);
-                Graphics.DrawProceduralNow(MeshTopology.Points, _maskDataSet.ExistingMaskBuffer.count);
+                return;
             }
-            if (IsFullResolution && DisplayMask && _maskDataSet?.AddedMaskBuffer != null && _maskDataSet?.AddedMaskEntryCount > 0)
+
+            // Property blocks keep each draw's buffer separate, since RenderPrimitives reads material state at render time
+            var bounds = new Bounds(Vector3.zero, Vector3.one * 100000f);
+            if (_maskDataSet?.ExistingMaskBuffer != null && _maskDataSet.ExistingMaskBuffer.count > 0)
             {
-                _maskMaterialInstance.SetBuffer(MaterialID.MaskEntries, _maskDataSet.AddedMaskBuffer);
-                _maskMaterialInstance.SetPass(0);
-                Graphics.DrawProceduralNow(MeshTopology.Points, _maskDataSet.AddedMaskEntryCount);
+                _existingMaskProps.SetBuffer(MaterialID.MaskEntries, _maskDataSet.ExistingMaskBuffer);
+                var renderParams = new RenderParams(_maskMaterialInstance) { worldBounds = bounds, matProps = _existingMaskProps };
+                Graphics.RenderPrimitives(renderParams, MeshTopology.Points, _maskDataSet.ExistingMaskBuffer.count);
+            }
+            if (_maskDataSet?.AddedMaskBuffer != null && _maskDataSet.AddedMaskEntryCount > 0)
+            {
+                _addedMaskProps.SetBuffer(MaterialID.MaskEntries, _maskDataSet.AddedMaskBuffer);
+                var renderParams = new RenderParams(_maskMaterialInstance) { worldBounds = bounds, matProps = _addedMaskProps };
+                Graphics.RenderPrimitives(renderParams, MeshTopology.Points, _maskDataSet.AddedMaskEntryCount);
             }
         }
 

@@ -43,6 +43,11 @@ namespace LineRenderer
         public void Destroy()
         {
             Destroyed = true;
+            if (Mesh)
+            {
+                UnityEngine.Object.Destroy(Mesh);
+                Mesh = null;
+            }
         }
 
         public virtual void Activate()
@@ -60,9 +65,12 @@ namespace LineRenderer
             Active = false;
         }
 
-        public virtual void RenderShape()
+        // Appends line segments (vertex pairs) in the shape's local space and a colour per vertex
+        public virtual void BuildLines(List<Vector3> vertices, List<Color> colors)
         {
         }
+
+        public Mesh Mesh;
     }
 
     public class PolyLine : LineShape
@@ -70,22 +78,21 @@ namespace LineRenderer
         public List<Vector3> Vertices;
         public bool DiscreteLines;
 
-        public override void RenderShape()
+        public override void BuildLines(List<Vector3> vertices, List<Color> colors)
         {
             if (Vertices == null || Vertices.Count < 2)
             {
                 return;
             }
 
-            GL.Begin(DiscreteLines? GL.LINES: GL.LINE_STRIP);
+            int step = DiscreteLines ? 2 : 1;
+            for (int i = 0; i + 1 < Vertices.Count; i += step)
             {
-                GL.Color(_color);
-                foreach (var vertex in Vertices)
-                {
-                    GL.Vertex3(vertex.x, vertex.y, vertex.z);
-                }
+                vertices.Add(Vertices[i]);
+                vertices.Add(Vertices[i + 1]);
+                colors.Add(_color);
+                colors.Add(_color);
             }
-            GL.End();
         }
     }
 
@@ -108,6 +115,14 @@ namespace LineRenderer
         
         public Vector3 Center = Vector3.zero;
         private readonly Color[] _perLineColours = new Color[12];
+
+        // Vertex index pairs for the 12 edges, in the same order as the per-line colours
+        private static readonly int[] EdgeIndices =
+        {
+            0, 1, 1, 2, 2, 3, 3, 0,
+            4, 5, 5, 6, 6, 7, 7, 4,
+            0, 4, 1, 5, 2, 6, 3, 7
+        };
 
         public void SetExtent(Vector3 vMin, Vector3 vMax)
         {
@@ -138,10 +153,10 @@ namespace LineRenderer
             }
         }
 
-        public override void RenderShape()
+        public override void BuildLines(List<Vector3> vertices, List<Color> colors)
         {
             var offsets = new Vector3(Width, Height, Depth) / 2;
-            Vector3[] vertices =
+            Vector3[] corners =
             {
                 // Front face, clockwise from bottom left
                 Center + new Vector3(-offsets.x, -offsets.y, +offsets.z),
@@ -155,59 +170,13 @@ namespace LineRenderer
                 Center + new Vector3(+offsets.x, -offsets.y, -offsets.z),
             };
 
-         
-            
-            GL.Begin(GL.LINES);
+            for (int line = 0; line < 12; line++)
             {
-                GL.Color(_perLineColours[0]);
-                GL.Vertex(vertices[0]);
-                GL.Vertex(vertices[1]);
-
-                GL.Color(_perLineColours[1]);
-                GL.Vertex(vertices[1]);
-                GL.Vertex(vertices[2]);
-
-                GL.Color(_perLineColours[2]);
-                GL.Vertex(vertices[2]);
-                GL.Vertex(vertices[3]);
-
-                GL.Color(_perLineColours[3]);
-                GL.Vertex(vertices[3]);
-                GL.Vertex(vertices[0]);
-
-                GL.Color(_perLineColours[4]);
-                GL.Vertex(vertices[4]);
-                GL.Vertex(vertices[5]);
-
-                GL.Color(_perLineColours[5]);
-                GL.Vertex(vertices[5]);
-                GL.Vertex(vertices[6]);
-
-                GL.Color(_perLineColours[6]);
-                GL.Vertex(vertices[6]);
-                GL.Vertex(vertices[7]);
-
-                GL.Color(_perLineColours[7]);
-                GL.Vertex(vertices[7]);
-                GL.Vertex(vertices[4]);
-
-                GL.Color(_perLineColours[8]);
-                GL.Vertex(vertices[0]);
-                GL.Vertex(vertices[4]);
-
-                GL.Color(_perLineColours[9]);
-                GL.Vertex(vertices[1]);
-                GL.Vertex(vertices[5]);
-
-                GL.Color(_perLineColours[10]);
-                GL.Vertex(vertices[2]);
-                GL.Vertex(vertices[6]);
-
-                GL.Color(_perLineColours[11]);
-                GL.Vertex(vertices[3]);
-                GL.Vertex(vertices[7]);
+                vertices.Add(corners[EdgeIndices[2 * line]]);
+                vertices.Add(corners[EdgeIndices[2 * line + 1]]);
+                colors.Add(_perLineColours[line]);
+                colors.Add(_perLineColours[line]);
             }
-            GL.End();
         }
     }
 
@@ -215,6 +184,9 @@ namespace LineRenderer
     {
         private static WorldSpaceLineRenderer _instance;
         private static Material _lineMaterial;
+        private readonly List<Vector3> _vertices = new List<Vector3>();
+        private readonly List<Color> _colors = new List<Color>();
+        private readonly List<int> _indices = new List<int>();
 
         static void CreateLineMaterial()
         {
@@ -223,14 +195,8 @@ namespace LineRenderer
                 return;
             }
 
-            var shader = Shader.Find("Hidden/Internal-Colored");
-            _lineMaterial = new Material(shader);
+            _lineMaterial = new Material(Shader.Find("IDIA/WorldSpaceLines"));
             _lineMaterial.hideFlags = HideFlags.HideAndDontSave;
-            // TODO: see if these settings are needed. We might want ZWriting for non-transparent lines
-            _lineMaterial.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            _lineMaterial.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            _lineMaterial.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
-            _lineMaterial.SetInt("_ZWrite", 0);
         }
 
         public static WorldSpaceLineRenderer Instance
@@ -284,12 +250,13 @@ namespace LineRenderer
             }
         }
 
-        private void OnRenderObject()
+        // Lines are submitted as meshes with RenderMesh, which works in any render pipeline (immediate-mode GL does not)
+        private void LateUpdate()
         {
             PurgeDestroyedLines();
 
             CreateLineMaterial();
-            _lineMaterial.SetPass(0);
+            var renderParams = new RenderParams(_lineMaterial);
 
             foreach (var shape in _shapes)
             {
@@ -298,13 +265,36 @@ namespace LineRenderer
                 {
                     continue;
                 }
-                
-                GL.PushMatrix();
+
+                _vertices.Clear();
+                _colors.Clear();
+                shape.BuildLines(_vertices, _colors);
+                if (_vertices.Count < 2)
                 {
-                    GL.MultMatrix(shape.Parent ? shape.Parent.localToWorldMatrix : transform.localToWorldMatrix);
-                    shape.RenderShape();
+                    continue;
                 }
-                GL.PopMatrix();
+
+                if (!shape.Mesh)
+                {
+                    shape.Mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                    shape.Mesh.MarkDynamic();
+                }
+
+                _indices.Clear();
+                for (int i = 0; i < _vertices.Count; i++)
+                {
+                    _indices.Add(i);
+                }
+
+                var mesh = shape.Mesh;
+                mesh.Clear();
+                mesh.SetVertices(_vertices);
+                mesh.SetColors(_colors);
+                mesh.SetIndices(_indices, MeshTopology.Lines, 0);
+                mesh.RecalculateBounds();
+
+                var matrix = shape.Parent ? shape.Parent.localToWorldMatrix : transform.localToWorldMatrix;
+                Graphics.RenderMesh(renderParams, mesh, 0, matrix);
             }
         }
 

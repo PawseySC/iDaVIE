@@ -1,4 +1,4 @@
-﻿//
+//
 // iDaVIE (immersive Data Visualisation Interactive Explorer)
 // Copyright (C) 2024 IDIA, INAF-OACT
 //
@@ -44,7 +44,8 @@ Shader "IDIA/CatalogPoint"
             // 2) Vertex shader transforms point positions to world space, passes through color and opacity, as well as per-vertex camera-facing axes 
             // 3) Geometry shader explodes a single point to a billboarded 4-vertex triangle strip, based on the camera-facing axes, assigns texture coordinates based on sprite sheet and selected sprite index
             // 4) fragment shader shades each pixel after looking up the shape texture            
-			#pragma vertex vsPointBillboard
+			#pragma vertex vsPoint
+			#pragma multi_compile_local _ SPHERICAL_COORDS
 			#pragma geometry gsBillboard
 			#pragma fragment fsSprite
 
@@ -53,23 +54,6 @@ Shader "IDIA/CatalogPoint"
 	ENDCG
 		}
 		
-		Pass
-		{
-			ZWrite Off
-			Blend One One
-
-			CGPROGRAM
-			#pragma target 5.0
-            
-            // Identical to above, but the vertex shader uses spherical coordinates for position lookup
-			#pragma vertex vsPointBillboardSpherical
-			#pragma geometry gsBillboard
-			#pragma fragment fsSprite
-
-			#include "UnityCG.cginc"
-			#include "CatalogPoint.cginc"			
-	ENDCG
-		}
 	}
 		Fallback Off
 }

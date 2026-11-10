@@ -502,39 +502,58 @@ namespace VideoMaker
         }
         
         /// <summary>
-        /// Method used to override the camera render.
+        /// Method used after the camera render.
         /// Places the logo on the render texture.
         /// If exporting, then a higher-fidelity, linear color setting is used for the render texture to preserve the color values on export.
         /// </summary>
-        /// <param name="source"></param>
-        /// <param name="destination"></param>
-        private void OnRenderImage(RenderTexture source, RenderTexture destination)
+        private void OnEndCameraRendering(UnityEngine.Rendering.ScriptableRenderContext context, Camera camera)
         {
-            Graphics.Blit(source, destination, _logoMaterial);
-            if (!_captureFrames)
+            // OnRenderImage is not called by scriptable render pipelines, so the overlay is applied once the camera has rendered
+            if (camera != _camera || _camera.targetTexture == null)
             {
                 return;
             }
 
-            //This is necessary to preserve colors when writing out
-            RenderTexture rtNew = new RenderTexture(source.width, source.height, 8, RenderTextureFormat.ARGB32);
-            Graphics.Blit(source, rtNew, _logoMaterial);
-            RenderTexture.active = rtNew;
+            RenderTexture source = _camera.targetTexture;
+            RenderTexture watermarked = RenderTexture.GetTemporary(source.width, source.height, 0, source.format);
+            Graphics.Blit(source, watermarked, _logoMaterial);
 
-            //Derived from CameraControllerTool.cs:96+
-            // Make a new texture and read the active Render Texture into it.
-            Texture2D tex = new Texture2D(source.width, source.height, TextureFormat.RGB24, false);
+            if (_captureFrames)
+            {
+                //This is necessary to preserve colors when writing out
+                RenderTexture rtNew = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32);
+                Graphics.Blit(source, rtNew, _logoMaterial);
+                RenderTexture previous = RenderTexture.active;
+                RenderTexture.active = rtNew;
 
-            tex.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
-            tex.Apply();
-            // Encode texture into PNG
-            byte[] bytes = tex.EncodeToPNG();
-            Destroy(tex); //Is it better to re-use the texture each frame?
-            _frameQueue.Enqueue(bytes);
-            
-            RenderTexture.active = destination; //TODO rather set to null?
+                //Derived from CameraControllerTool.cs:96+
+                // Make a new texture and read the active Render Texture into it.
+                Texture2D tex = new Texture2D(source.width, source.height, TextureFormat.RGB24, false);
+
+                tex.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
+                tex.Apply();
+                // Encode texture into PNG
+                byte[] bytes = tex.EncodeToPNG();
+                Destroy(tex); //Is it better to re-use the texture each frame?
+                _frameQueue.Enqueue(bytes);
+
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(rtNew);
+            }
+
+            Graphics.Blit(watermarked, source);
+            RenderTexture.ReleaseTemporary(watermarked);
         }
 
+        void OnEnable()
+        {
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
+        }
+
+        void OnDisable()
+        {
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+        }
         /// <summary>
         /// This method is called on a separate thread when exporting.
         /// Exports frames to images on disk and compiles these into a video using FFmpeg once all frames have been captured.

@@ -552,15 +552,22 @@ namespace DataFeatures
                 feature.Center.z < 0 || feature.Center.z > volume.Data.ZDim);
         }
         
-        void OnRenderObject()
+        void LateUpdate()
         {
-            // TODO: how does this work with VR?
+            if (_materialInstance == null || _computeBufferVertices == null || FeatureList == null || FeatureList.Count == 0)
+            {
+                return;
+            }
+
             _materialInstance.SetMatrix("datasetMatrix", transform.localToWorldMatrix);
             _materialInstance.SetBuffer("inputData", _computeBufferVertices);
-            
-            _materialInstance.SetPass(0);
-            // Render lines on the GPU using vertex pulling
-            Graphics.DrawProceduralNow(MeshTopology.Lines, FeatureList.Count * VerticesPerFeature);
+
+            // Render lines on the GPU using vertex pulling. RenderPrimitives works in any render pipeline, unlike immediate-mode draws
+            var renderParams = new RenderParams(_materialInstance)
+            {
+                worldBounds = new Bounds(Vector3.zero, Vector3.one * 100000f)
+            };
+            Graphics.RenderPrimitives(renderParams, MeshTopology.Lines, FeatureList.Count * VerticesPerFeature);
         }
 
         void OnDestroy()

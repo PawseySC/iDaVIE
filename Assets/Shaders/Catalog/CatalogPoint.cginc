@@ -197,3 +197,13 @@ float4 fsSprite(FragmentShaderInput input) : COLOR
     float opacityFactor = tex2D(_SpriteSheet, input.uv).a * input.opacity;    
     return GetVignette(input.position.xy, input.color * opacityFactor);
 }
+
+// Single entry point: the dataset is drawn with Graphics.RenderPrimitives (one pass), so the coordinate system is a keyword
+VertexShaderOutput vsPoint(uint id : SV_VertexID)
+{
+#ifdef SPHERICAL_COORDS
+    return vsPointBillboardSpherical(id);
+#else
+    return vsPointBillboard(id);
+#endif
+}
