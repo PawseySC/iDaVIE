@@ -51,7 +51,7 @@ public class XRPlayer : MonoBehaviour
         var subsystems = new List<XRInputSubsystem>();
         for (var attempt = 0; attempt < 40; attempt++)
         {
-            SubsystemManager.GetInstances(subsystems);
+            SubsystemManager.GetSubsystems(subsystems);
             var succeeded = false;
             foreach (var subsystem in subsystems)
             {

@@ -197,7 +197,7 @@ public class XRHandVisuals : MonoBehaviour
         }
 
         var subsystems = new List<XRHandSubsystem>();
-        SubsystemManager.GetInstances(subsystems);
+        SubsystemManager.GetSubsystems(subsystems);
         _handSubsystem = subsystems.Count > 0 ? subsystems[0] : null;
     }
 
